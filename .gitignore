@@ -52,3 +52,6 @@ prover/veil402-gnark/veil402-gnark
 
 # aider leaves these beside the repo it edits
 .aider*
+
+# Worktrees live inside the repo; never commit one into it
+.claude/worktrees/
