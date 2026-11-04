@@ -13,6 +13,8 @@ set -euo pipefail
 TAG=${1:?usage: deploy.sh <tag>}
 APP=${APP:-/home/ec2-user/veil402}
 ENV_FILE="$APP/.deploy.env"
+REGION=${REGION:-eu-west-1}
+REGISTRY=${REGISTRY:-954903081032.dkr.ecr.eu-west-1.amazonaws.com}
 # The daemon replays the pool from its first block on a cold start, and that
 # is slower than everything else here put together.
 DEADLINE=${DEADLINE:-240}
@@ -58,8 +60,16 @@ wait_for_health() {
   echo "healthy after ${waited}s"
 }
 
+# The registry takes the instance role rather than a password: nothing to
+# store on the host, and the token it hands back lasts twelve hours.
+ecr_login() {
+  aws ecr get-login-password --region "$REGION" \
+    | docker login --username AWS --password-stdin "$REGISTRY" >/dev/null
+}
+
 bring_up() {
   set_tag "$1"
+  ecr_login
   compose pull --quiet
   compose up -d --remove-orphans
 }

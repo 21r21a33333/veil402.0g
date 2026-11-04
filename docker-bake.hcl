@@ -8,7 +8,10 @@
 #   docker buildx bake rust          # just the binaries
 #   docker buildx bake --push        # everything, to the registry
 
-variable "REGISTRY" { default = "ghcr.io/21r21a33333" }
+# ECR rather than a public registry: the host pulls with the role it already
+# carries and the workflow pushes with the one it is handed, so no password
+# for either lives anywhere.
+variable "REGISTRY" { default = "954903081032.dkr.ecr.eu-west-1.amazonaws.com" }
 variable "TAG" { default = "latest" }
 variable "SHA" { default = "" }
 variable "VITE_PLAYGROUND_URL" { default = "" }
@@ -41,11 +44,15 @@ target "_common" {
 # A cache ref per target rather than one shared between them. Targets export
 # in parallel, and a single ref would have them overwriting each other's
 # manifest — the last to finish wins and the rest are lost.
+#
+# image-manifest and oci-mediatypes are not optional here: ECR rejects
+# buildkit's default cache manifest, and the export fails at the very end of
+# an otherwise good build.
 function "cache" {
   params = [name]
   result = {
     from = ["type=registry,ref=${REGISTRY}/veil402-cache:${name}"]
-    to   = ["type=registry,ref=${REGISTRY}/veil402-cache:${name},mode=max"]
+    to   = ["type=registry,ref=${REGISTRY}/veil402-cache:${name},mode=max,image-manifest=true,oci-mediatypes=true"]
   }
 }
 

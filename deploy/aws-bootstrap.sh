@@ -68,7 +68,8 @@ else
 fi
 
 # SendCommand is pinned to the one instance and the one document. The read
-# calls that follow a command take no resource of their own.
+# calls that follow a command, and the token call that precedes a push, take
+# no resource of their own.
 aws iam put-role-policy --role-name "$DEPLOY_ROLE" --policy-name send-deploy-command \
   --policy-document "$(cat <<JSON
 {"Version":"2012-10-17","Statement":[
@@ -76,7 +77,15 @@ aws iam put-role-policy --role-name "$DEPLOY_ROLE" --policy-name send-deploy-com
     "arn:aws:ec2:$REGION:$ACCOUNT:instance/$INSTANCE",
     "arn:aws:ssm:$REGION::document/AWS-RunShellScript"]},
   {"Effect":"Allow","Action":["ssm:GetCommandInvocation","ssm:ListCommandInvocations"],
-   "Resource":"*"}]}
+   "Resource":"*"},
+  {"Effect":"Allow","Action":"ecr:GetAuthorizationToken","Resource":"*"},
+  {"Effect":"Allow","Action":[
+     "ecr:BatchCheckLayerAvailability","ecr:InitiateLayerUpload",
+     "ecr:UploadLayerPart","ecr:CompleteLayerUpload","ecr:PutImage",
+     "ecr:BatchGetImage","ecr:GetDownloadUrlForLayer"],
+   "Resource":"arn:aws:ecr:$REGION:$ACCOUNT:repository/veil402-*"},
+  {"Effect":"Allow","Action":["s3:PutObject"],
+   "Resource":"arn:aws:s3:::$BUCKET/releases/*"}]}
 JSON
 )"
 echo "policy send-deploy-command attached"
@@ -107,7 +116,11 @@ aws iam put-role-policy --role-name "$HOST_ROLE" --policy-name read-secrets-writ
   {"Effect":"Allow","Action":"kms:Decrypt",
    "Resource":"arn:aws:kms:$REGION:$ACCOUNT:alias/aws/ssm"},
   {"Effect":"Allow","Action":["s3:PutObject","s3:GetObject","s3:ListBucket"],
-   "Resource":["arn:aws:s3:::$BUCKET","arn:aws:s3:::$BUCKET/*"]}]}
+   "Resource":["arn:aws:s3:::$BUCKET","arn:aws:s3:::$BUCKET/*"]},
+  {"Effect":"Allow","Action":"ecr:GetAuthorizationToken","Resource":"*"},
+  {"Effect":"Allow","Action":[
+     "ecr:BatchCheckLayerAvailability","ecr:BatchGetImage","ecr:GetDownloadUrlForLayer"],
+   "Resource":"arn:aws:ecr:$REGION:$ACCOUNT:repository/veil402-*"}]}
 JSON
 )"
 echo "policy read-secrets-write-backups attached"
@@ -136,6 +149,30 @@ else
     sleep 5
   done
 fi
+
+# -------------------------------------------------------------- registries
+say "ECR repositories"
+# The cache repository holds build layers, not images, and churns on every
+# push — hence its own expiry, far shorter than the images it builds.
+for repo in veil402-daemon veil402-gateway veil402-relay veil402-console veil402-cache; do
+  if have aws ecr describe-repositories --region "$REGION" --repository-names "$repo"; then
+    echo "$repo exists"
+  else
+    aws ecr create-repository --region "$REGION" --repository-name "$repo" \
+      --image-scanning-configuration scanOnPush=true \
+      --query 'repository.repositoryUri' --output text
+  fi
+
+  if [ "$repo" = veil402-cache ]; then keep=3; else keep=10; fi
+  aws ecr put-lifecycle-policy --region "$REGION" --repository-name "$repo" \
+    --lifecycle-policy-text "$(cat <<JSON
+{"rules":[{"rulePriority":1,"description":"keep the last $keep",
+  "selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":$keep},
+  "action":{"type":"expire"}}]}
+JSON
+)" >/dev/null
+done
+echo "lifecycle set: 10 images kept, 3 for the cache"
 
 # ------------------------------------------------------------------ backups
 say "bucket $BUCKET"
@@ -167,6 +204,7 @@ echo "locked down, versioned; backups expire at 14 days, releases at 90"
 
 say "done"
 echo "deploy role  arn:aws:iam::$ACCOUNT:role/$DEPLOY_ROLE"
+echo "registry     $ACCOUNT.dkr.ecr.$REGION.amazonaws.com"
 echo "bucket       s3://$BUCKET"
 echo
 echo "The agent picks up the new role within a few minutes. To hurry it:"
