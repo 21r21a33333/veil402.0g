@@ -25,6 +25,10 @@ prover/veil402-gnark/artifacts/**
 # Node
 **/node_modules/
 **/package-lock.json
+# Except our own. npm ci wants it, and without it a build resolves the tree
+# afresh every time — which for a release artifact is a supply chain left
+# open rather than a convenience.
+!web/package-lock.json
 
 # OS
 .DS_Store
