@@ -94,7 +94,8 @@ jobs:
 
   deploy:
     needs: [scope, build]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Pull requests prove a build; a push and a hand-started run both ship.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions: { contents: read, id-token: write }
     steps:
