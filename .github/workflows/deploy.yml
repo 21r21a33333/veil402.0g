@@ -1,0 +1,164 @@
+# Build what changed, then move the host onto it.
+#
+# Nothing here holds a credential. The registry is reached with the token
+# GitHub mints for the run, and AWS with one it signs and STS trades for a
+# role — both expire with the job. The host is never connected to: SSM hands
+# it the command on its own outbound poll, which is why it needs no open port.
+
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: Bake groups to build (default/rust/web)
+        default: default
+
+concurrency:
+  # A deploy that has started is left to finish or roll back on its own. Two
+  # of them interleaving on one host would leave neither able to say what is
+  # running.
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io/${{ github.repository_owner }}
+  AWS_REGION: eu-west-1
+  INSTANCE_ID: i-0dc2acfa10730efee
+
+jobs:
+  # Most commits touch web/ alone. Rebuilding three Rust binaries for a
+  # stylesheet is the difference between a deploy you wait for and one you
+  # do not notice.
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      groups: ${{ steps.pick.outputs.groups }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+
+      - id: pick
+        run: |
+          if [ "${{ github.event_name }}" = workflow_dispatch ]; then
+            echo "groups=${{ inputs.targets }}" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+
+          base="${{ github.event.pull_request.base.sha || github.event.before }}"
+          # A first push, or a force-push past the old head, leaves nothing to
+          # compare against. Build everything rather than guess.
+          if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] \
+             || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "groups=default" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+
+          changed=$(git diff --name-only "$base" ${{ github.sha }})
+          echo "$changed"
+
+          groups=
+          grep -qE '^(crates/|prover/|Cargo\.(toml|lock)|contracts/)' <<<"$changed" && groups="rust"
+          grep -qE '^web/' <<<"$changed" && groups="$groups web"
+          # The Dockerfile is shared, so a change to it invalidates all four.
+          grep -qE '^(Dockerfile|docker-bake\.hcl|\.dockerignore)$' <<<"$changed" && groups="default"
+
+          echo "groups=$(echo $groups)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: scope
+    if: needs.scope.outputs.groups != ''
+    runs-on: ubuntu-latest
+    permissions: { contents: read, packages: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/bake-action@v5
+        with:
+          targets: ${{ needs.scope.outputs.groups }}
+          # A pull request proves the image builds; only main publishes one.
+          push: ${{ github.event_name != 'pull_request' }}
+        env:
+          REGISTRY: ${{ env.REGISTRY }}
+          SHA: ${{ github.sha }}
+          VITE_PLAYGROUND_URL: ${{ vars.VITE_PLAYGROUND_URL }}
+
+  deploy:
+    needs: [scope, build]
+    # always() so a commit touching only compose.yaml still deploys, even
+    # though it built nothing.
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.result != 'failure'
+    runs-on: ubuntu-latest
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/veil402-github-deploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      # The host is not a checkout, so the files it runs from travel with the
+      # build. Versioned by sha in S3, which also makes a rollback something
+      # that can be fetched rather than reconstructed.
+      - name: Ship the release
+        run: |
+          bucket=veil402-backups-${{ secrets.AWS_ACCOUNT_ID }}
+          tar czf release.tgz compose.yaml deploy/
+          aws s3 cp release.tgz "s3://$bucket/releases/${{ github.sha }}.tgz"
+
+      - name: Deploy
+        run: |
+          bucket=veil402-backups-${{ secrets.AWS_ACCOUNT_ID }}
+          sha=${{ github.sha }}
+
+          # Built with jq rather than inline: the shorthand parser does not
+          # take JSON, and hand-quoting a command list into it is how a
+          # deploy ends up running something subtly different.
+          jq -n --arg b "$bucket" --arg s "$sha" --arg r "$AWS_REGION" '{
+            commands: [
+              "set -euo pipefail",
+              "cd /home/ec2-user/veil402",
+              "aws s3 cp s3://\($b)/releases/\($s).tgz /tmp/release.tgz --region \($r)",
+              "tar xzf /tmp/release.tgz -C /home/ec2-user/veil402",
+              "chown -R ec2-user:ec2-user /home/ec2-user/veil402/compose.yaml /home/ec2-user/veil402/deploy",
+              "sudo -u ec2-user ./deploy/deploy.sh \($s)"
+            ]}' > params.json
+
+          id=$(aws ssm send-command \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name AWS-RunShellScript \
+            --comment "deploy ${sha:0:7}" \
+            --timeout-seconds 900 \
+            --parameters file://params.json \
+            --query Command.CommandId --output text)
+
+          echo "command $id"
+
+          invocation() {
+            aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE_ID" --query "$1" --output text
+          }
+
+          # Polled rather than waited on: the built-in waiter gives up around
+          # 100s, and a cold daemon replaying the pool takes longer than that
+          # to report healthy. Giving up early would call a good deploy bad.
+          for _ in $(seq 1 120); do
+            status=$(invocation Status)
+            case "$status" in Success|Failed|Cancelled|TimedOut) break ;; esac
+            sleep 10
+          done
+
+          invocation StandardOutputContent
+          if [ "$status" != Success ]; then
+            echo "::error::deploy reported $status"
+            invocation StandardErrorContent
+            exit 1
+          fi
