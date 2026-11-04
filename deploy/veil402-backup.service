@@ -1,0 +1,11 @@
+[Unit]
+Description=Copy veil402 state to S3
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/home/ec2-user/veil402/deploy/backup.sh
+# Root because the volumes and the database belong to the container users,
+# not to ec2-user.
+User=root

@@ -1,0 +1,13 @@
+[Unit]
+Description=Nightly veil402 backup
+
+[Timer]
+OnCalendar=*-*-* 03:17:00 UTC
+# A host that was asleep at 03:17 should still take the night's copy.
+Persistent=true
+# Not on the hour: every timer on every box fires then, and S3 does not
+# care but the instance's own CPU does.
+RandomizedDelaySec=600
+
+[Install]
+WantedBy=timers.target
