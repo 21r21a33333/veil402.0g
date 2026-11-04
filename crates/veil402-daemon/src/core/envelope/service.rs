@@ -19,7 +19,7 @@ use veil402_sdk::{
 
 use super::{
     Agreement, Answered, Broadcaster, ChainError, Enclave, EnclaveError, Envelope, EnvelopeStore, Landed,
-    Piece, ProveError, Prover,
+    Open, Piece, ProveError, Prover,
 };
 use crate::core::{
     StoreError,
@@ -232,6 +232,35 @@ impl EnvelopeService {
         Ok(envelope)
     }
 
+    /// The envelope serving calls now, if one is open.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EnvelopeError`] when the store or the chain mirror cannot
+    /// be read.
+    pub async fn current(&self) -> Result<Option<Open>, EnvelopeError> {
+        let Some(nullifier) = self.envelopes.newest().await? else {
+            return Ok(None);
+        };
+        let Some(note) = self.wallet.note(nullifier).await? else {
+            return Ok(None);
+        };
+        let opened = self.envelopes.opened(nullifier).await?.unwrap_or_default();
+        Ok(Some(Open {
+            nullifier,
+            seller: self.terms.seller,
+            ceiling: note.value,
+            // The pool's own record once the index has seen the lock, and
+            // the window it was opened for until then.
+            deadline: self
+                .wallet
+                .escrow(nullifier)
+                .await?
+                .unwrap_or_else(|| opened.saturating_add(self.terms.window)),
+            opened,
+        }))
+    }
+
     /// Serves one request, opening or rolling an envelope if it has to.
     ///
     /// The envelope is the thing the agent never sees: a request that has
@@ -317,11 +346,14 @@ impl EnvelopeService {
                     .escrow(nullifier)
                     .await?
                     .is_some_and(|deadline| deadline > now);
-            if open {
-                match self.settle(nullifier, false).await {
-                    Ok(()) | Err(EnvelopeError::Enclave(EnclaveError::Unknown)) => {}
-                    Err(refused) => return Err(refused),
-                }
+            // The guard narrows the race rather than closing it: the index
+            // lags the chain, and the seller may sweep between the check and
+            // the settlement. Losing it costs the meter and not the money —
+            // the change is sealed on chain for the scan to find — so a
+            // rollover says so and carries on rather than failing the call
+            // that asked for it.
+            if open && let Err(refused) = self.settle(nullifier, false).await {
+                tracing::warn!(%refused, "an envelope was replaced without settling");
             }
         }
         Ok(self
@@ -520,6 +552,7 @@ impl EnvelopeService {
             root: witness.root,
             change_seed: Secret::from_bytes(change_seed.to_bytes())
                 .map_err(|_| WalletError::Owner)?,
+            view: self.wallet.view(),
             seller: envelope.seller,
             deadline: envelope.deadline,
             pool: self.terms.pool.address(),
