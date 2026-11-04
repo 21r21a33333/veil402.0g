@@ -28,11 +28,11 @@ group "rust" { targets = ["daemon", "gateway", "relay"] }
 # What a change under web/ rebuilds.
 group "web" { targets = ["console"] }
 
+# One line: a newline before the ? ends the expression and HCL then wants a
+# new argument where the branch is.
 function "tags" {
   params = [name]
-  result = SHA == ""
-    ? ["${REGISTRY}/veil402-${name}:${TAG}"]
-    : ["${REGISTRY}/veil402-${name}:${TAG}", "${REGISTRY}/veil402-${name}:${SHA}"]
+  result = SHA == "" ? ["${REGISTRY}/veil402-${name}:${TAG}"] : ["${REGISTRY}/veil402-${name}:${TAG}", "${REGISTRY}/veil402-${name}:${SHA}"]
 }
 
 target "_common" {
@@ -48,36 +48,38 @@ target "_common" {
 # image-manifest and oci-mediatypes are not optional here: ECR rejects
 # buildkit's default cache manifest, and the export fails at the very end of
 # an otherwise good build.
-function "cache" {
+function "cache_from" {
   params = [name]
-  result = {
-    from = ["type=registry,ref=${REGISTRY}/veil402-cache:${name}"]
-    to   = ["type=registry,ref=${REGISTRY}/veil402-cache:${name},mode=max,image-manifest=true,oci-mediatypes=true"]
-  }
+  result = ["type=registry,ref=${REGISTRY}/veil402-cache:${name}"]
+}
+
+function "cache_to" {
+  params = [name]
+  result = ["type=registry,ref=${REGISTRY}/veil402-cache:${name},mode=max,image-manifest=true,oci-mediatypes=true"]
 }
 
 target "daemon" {
   inherits   = ["_common"]
   target     = "daemon"
   tags       = tags("daemon")
-  cache-from = cache("daemon").from
-  cache-to   = cache("daemon").to
+  cache-from = cache_from("daemon")
+  cache-to   = cache_to("daemon")
 }
 
 target "gateway" {
   inherits   = ["_common"]
   target     = "gateway"
   tags       = tags("gateway")
-  cache-from = cache("gateway").from
-  cache-to   = cache("gateway").to
+  cache-from = cache_from("gateway")
+  cache-to   = cache_to("gateway")
 }
 
 target "relay" {
   inherits   = ["_common"]
   target     = "relay"
   tags       = tags("relay")
-  cache-from = cache("relay").from
-  cache-to   = cache("relay").to
+  cache-from = cache_from("relay")
+  cache-to   = cache_to("relay")
 }
 
 target "console" {
@@ -85,6 +87,6 @@ target "console" {
   target     = "console"
   tags       = tags("console")
   args       = { VITE_PLAYGROUND_URL = VITE_PLAYGROUND_URL }
-  cache-from = cache("console").from
-  cache-to   = cache("console").to
+  cache-from = cache_from("console")
+  cache-to   = cache_to("console")
 }
