@@ -47,8 +47,27 @@ enum Keys {
     Revoke { id: String },
 }
 
+/// Answers whether this service is listening, for a runtime that has no shell
+/// to curl with. The socket is bound only once startup has finished — the
+/// index replays from the pool's first block before then — so a successful
+/// connect is the same claim `/healthz` makes.
+fn healthy(bind: &str) -> bool {
+    use std::{net::{TcpStream, ToSocketAddrs}, time::Duration};
+    bind.to_socket_addrs()
+        .ok()
+        .and_then(|mut addrs| addrs.next())
+        .is_some_and(|addr| TcpStream::connect_timeout(&addr, Duration::from_secs(2)).is_ok())
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
+    // Answered before anything is read: a health probe must not depend on a
+    // configuration the service it is probing may be failing on.
+    if std::env::args().any(|arg| arg == "--healthcheck") {
+        let bind = std::env::var("VEIL_LISTEN").unwrap_or_else(|_| "127.0.0.1:8402".into());
+        std::process::exit(i32::from(!healthy(&bind)));
+    }
+
     // Read before the subscriber exists, so RUST_LOG can come from the file too.
     let environment = match dotenvy::dotenv() {
         Ok(path) => Some(path),

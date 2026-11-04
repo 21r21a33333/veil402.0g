@@ -1,0 +1,19 @@
+# Everything the build does not read, and a few things it must not.
+.env
+.env.*
+.git
+target
+web/node_modules
+web/dist
+docs
+plans
+playground
+tools
+*.db
+*.db-*
+*.redb
+
+# Built on the host for the host; the image compiles its own for linux.
+prover/veil402-gnark/veil402-gnark
+# The console builds from source in its own stage.
+dist

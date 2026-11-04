@@ -7,7 +7,7 @@
 mod http;
 mod relay;
 
-use std::{env, net::SocketAddr, path::PathBuf, str::FromStr, sync::Arc};
+use std::{env, net::{SocketAddr, ToSocketAddrs}, path::PathBuf, str::FromStr, sync::Arc};
 
 use alloy::primitives::Address;
 use tokio::{net::TcpListener, signal};
@@ -47,9 +47,24 @@ fn parsed<T: FromStr>(name: &'static str, fallback: T) -> Result<T, ConfigError>
     }
 }
 
+/// Answers whether this service is listening, for a runtime that has no shell
+/// to curl with. The socket is bound only once startup has finished, so a
+/// successful connect is the same claim `/healthz` makes.
+fn healthy(bind: &str) -> bool {
+    use std::{net::TcpStream, time::Duration};
+    bind.to_socket_addrs()
+        .ok()
+        .and_then(|mut addrs| addrs.next())
+        .is_some_and(|addr| TcpStream::connect_timeout(&addr, Duration::from_secs(2)).is_ok())
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     dotenvy::dotenv().ok();
+    if env::args().any(|arg| arg == "--healthcheck") {
+        let bind = env::var("VEIL_RELAY_BIND").unwrap_or_else(|_| "127.0.0.1:8403".into());
+        std::process::exit(i32::from(!healthy(&bind)));
+    }
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()

@@ -1,0 +1,42 @@
+# The only thing the internet reaches.
+#
+# Two surfaces live on the daemon's one port and answer to different people.
+# `/v1` is the agent API, where a mandate key is the authentication. `/api`
+# is the operator's — it can issue mandates and spend the pool — and is open
+# here only because this deployment is a demo on testnet funds. Put something
+# in front of it before it holds anything real.
+
+{
+	email {$ACME_EMAIL}
+}
+
+{$VEIL_DOMAIN} {
+	encode zstd gzip
+
+	handle /v1/* {
+		reverse_proxy daemon:8402
+	}
+
+	handle /api/* {
+		reverse_proxy daemon:8402
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+}
+
+# Langflow builds the flows that spend against a mandate. Its own host, so
+# its cookies and its websocket upgrade stay clear of the console's.
+playground.{$VEIL_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy langflow:7860
+}

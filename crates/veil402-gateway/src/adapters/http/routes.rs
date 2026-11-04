@@ -47,6 +47,7 @@ const IDEMPOTENCY: &str = "idempotency-key";
 
 pub fn router(service: Arc<MeteringService>) -> Router {
     Router::new()
+        .route("/healthz", get(|| async { axum::http::StatusCode::OK }))
         .route("/v1/catalogue", get(catalogue))
         .route("/v1/sessions/agree", post(agree))
         .route("/v1/sessions/accept", post(accept))
