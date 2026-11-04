@@ -7,16 +7,20 @@
 # read out of the env file before it is overwritten — that is what makes the
 # rollback at the end possible without the caller having to remember anything.
 #
-#   ./deploy/deploy.sh 8c58cb8
+#   ./deploy/deploy.sh 8c58cb8      a build to move to
+#   ./deploy/deploy.sh keep         config only; stay on what is running
 set -euo pipefail
 
-TAG=${1:?usage: deploy.sh <tag>}
+TAG=${1:?usage: deploy.sh <tag|keep>}
 APP=${APP:-/home/ec2-user/veil402}
 ENV_FILE="$APP/.deploy.env"
 REGION=${REGION:-eu-west-1}
 REGISTRY=${REGISTRY:-954903081032.dkr.ecr.eu-west-1.amazonaws.com}
-# The daemon replays the pool from its first block on a cold start, and that
-# is slower than everything else here put together.
+# Every secret the services need. Writing a file with fewer would start the
+# stack with a key missing, which fails later and further away.
+SECRETS=${SECRETS:-9}
+# The daemon replays the pool from its cursor on a cold start, and that is
+# slower than everything else here put together.
 DEADLINE=${DEADLINE:-240}
 
 cd "$APP"
@@ -32,7 +36,34 @@ if [ "$TAG" = keep ]; then
   TAG=$PREV
 fi
 
-echo "deploying $TAG (currently $PREV)"
+# The secrets live in SSM and the rest beside this script, so the file the
+# services read is assembled here rather than edited in place on the host —
+# which is how it drifted from the repository in the first place.
+materialise_env() {
+  local raw; raw=$(mktemp); local out; out=$(mktemp)
+  trap 'rm -f "$raw" "$out"' RETURN
+
+  aws ssm get-parameters-by-path --region "$REGION" --path /veil402/env \
+    --with-decryption --recursive --output json > "$raw" || {
+      echo "could not read secrets from SSM" >&2; return 1; }
+
+  python3 - "$APP/deploy/env.defaults" "$raw" "$out" "$SECRETS" <<'PY' || return 1
+import json, sys
+defaults, raw, out, want = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
+rows = json.load(open(raw))["Parameters"]
+if len(rows) < want:
+    sys.exit(f"only {len(rows)} of {want} secrets came back; refusing to write a partial file")
+with open(out, "w") as f:
+    f.write(open(defaults).read().rstrip() + "\n\n# --- from SSM ---\n")
+    for p in sorted(rows, key=lambda r: r["Name"]):
+        f.write(f'{p["Name"].rsplit("/", 1)[1]}={p["Value"]}\n')
+print(f"env assembled: defaults + {len(rows)} secrets")
+PY
+
+  chmod 600 "$out"
+  mv "$out" "$APP/.env"
+  chmod 600 "$APP/.env"
+}
 
 set_tag() {
   # A key that is absent on the first run has to be appended, not replaced.
@@ -73,32 +104,51 @@ wait_for_health() {
 # store on the host, and the token it hands back lasts twelve hours.
 ecr_login() {
   aws ecr get-login-password --region "$REGION" \
-    | docker login --username AWS --password-stdin "$REGISTRY" >/dev/null
+    | docker login --username AWS --password-stdin "$REGISTRY" >/dev/null 2>&1
+}
+
+# Whether a tag can be reached at all. An image built on the host and never
+# pushed is not a rollback target, and finding that out mid-failure turns one
+# problem into two.
+reachable() {
+  docker image inspect "$REGISTRY/veil402-daemon:$1" >/dev/null 2>&1 && return 0
+  aws ecr describe-images --region "$REGION" --repository-name veil402-daemon \
+    --image-ids "imageTag=$1" >/dev/null 2>&1
 }
 
 bring_up() {
   set_tag "$1"
   ecr_login
-  compose pull --quiet
+  # A rollback may be to an image only still in the local cache, so a pull
+  # that comes up short is not fatal by itself; up is what decides.
+  compose pull --quiet || echo "pull incomplete; using what is cached"
   compose up -d --remove-orphans
 }
 
+echo "deploying $TAG (currently ${PREV:-nothing})"
+materialise_env
+
 if bring_up "$TAG" && wait_for_health; then
   echo "deployed $TAG"
-  # Keeping the last few builds is what makes a rollback instant; without it
-  # the pull below would have to cross the network at the worst moment.
+  # Keeping recent builds is what makes a rollback instant rather than a
+  # download at the worst possible moment.
   docker image prune -f --filter 'until=168h' >/dev/null 2>&1 || true
   exit 0
 fi
 
-echo "rolling back to $PREV"
-if [ -z "$PREV" ]; then
-  echo "no previous tag recorded; leaving the host as it is for inspection" >&2
+if [ -z "$PREV" ] || [ "$PREV" = "$TAG" ]; then
+  echo "nothing to roll back to; leaving the host as it is for inspection" >&2
   exit 1
 fi
 
-bring_up "$PREV"
-if wait_for_health; then
+if ! reachable "$PREV"; then
+  echo "previous tag $PREV is in neither the registry nor the local cache;" >&2
+  echo "leaving the host as it is rather than failing twice" >&2
+  exit 1
+fi
+
+echo "rolling back to $PREV"
+if bring_up "$PREV" && wait_for_health; then
   echo "rolled back to $PREV; $TAG was not deployed" >&2
 else
   echo "rollback to $PREV did not come up either; the host needs a look" >&2
