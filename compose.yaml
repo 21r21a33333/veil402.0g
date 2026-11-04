@@ -104,6 +104,17 @@ services:
       start_period: 180s
       retries: 10
 
+  # The image runs as uid 1000 but a fresh named volume belongs to root, so
+  # Langflow cannot write its secret key on a first boot. Doing it here means
+  # a recreated volume heals itself instead of needing a hand.
+  langflow-init:
+    image: busybox:1.37
+    command: ["chown", "-R", "1000:0", "/app/data"]
+    user: root
+    network_mode: none
+    volumes: [langflow-data:/app/data]
+    restart: "no"
+
   # Flows are built here and metered against a mandate like any other agent.
   # Its database holds the saved model provider, which Langflow will only
   # accept through its own UI, so the volume is what makes that survive a
@@ -134,6 +145,7 @@ services:
       OPENAI_API_KEY: ${PLAYGROUND_KEY:-}
     volumes: [langflow-data:/app/data]
     depends_on:
+      langflow-init: { condition: service_completed_successfully }
       daemon: { condition: service_healthy }
     logging:
       driver: json-file
