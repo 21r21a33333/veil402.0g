@@ -17,6 +17,13 @@ INSTANCE=${INSTANCE:-i-0dc2acfa10730efee}
 REPO=${REPO:-21r21a33333/veil402.0g}
 BRANCH=${BRANCH:-main}
 
+# GitHub mints an immutable subject for new repositories: the owner and
+# repository ids are baked into the claim, so the trust survives a rename and
+# is not inherited by whoever takes the name after you drop it. The readable
+# form never matches, which is the whole point of it.
+SUBJECT=${SUBJECT:-$(gh api "/repos/$REPO/actions/oidc/customization/sub" \
+  -q .sub_claim_prefix 2>/dev/null || echo "repo:$REPO")}
+
 DEPLOY_ROLE=veil402-github-deploy
 HOST_ROLE=veil402-instance
 PROFILE=veil402-instance
@@ -29,6 +36,7 @@ say() { printf '\n== %s\n' "$1"; }
 have() { "$@" >/dev/null 2>&1; }
 
 say "account $ACCOUNT, region $REGION, instance $INSTANCE"
+echo "trusting $SUBJECT:ref:refs/heads/$BRANCH"
 
 # ---------------------------------------------------------------- OIDC trust
 say "OIDC provider"
@@ -55,7 +63,7 @@ trust=$(cat <<JSON
   "Action":"sts:AssumeRoleWithWebIdentity",
   "Condition":{"StringEquals":{
     "token.actions.githubusercontent.com:aud":"sts.amazonaws.com",
-    "token.actions.githubusercontent.com:sub":"repo:$REPO:ref:refs/heads/$BRANCH"}}}]}
+    "token.actions.githubusercontent.com:sub":"$SUBJECT:ref:refs/heads/$BRANCH"}}}]}
 JSON
 )
 if have aws iam get-role --role-name "$DEPLOY_ROLE"; then
