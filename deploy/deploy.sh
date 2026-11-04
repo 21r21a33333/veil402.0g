@@ -23,6 +23,15 @@ cd "$APP"
 compose() { docker compose --env-file "$ENV_FILE" "$@"; }
 
 PREV=$(sed -n 's/^TAG=//p' "$ENV_FILE")
+
+# A commit that changes no image input publishes nothing, so there is no
+# build under its sha to move to. It still has config to apply.
+if [ "$TAG" = keep ]; then
+  [ -n "$PREV" ] || { echo "nothing built and nothing running to keep" >&2; exit 1; }
+  echo "no new build; staying on $PREV"
+  TAG=$PREV
+fi
+
 echo "deploying $TAG (currently $PREV)"
 
 set_tag() {

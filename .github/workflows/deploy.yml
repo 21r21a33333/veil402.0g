@@ -12,10 +12,6 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
-    inputs:
-      targets:
-        description: Bake groups to build (default/rust/web)
-        default: default
 
 concurrency:
   # A deploy that has started is left to finish or roll back on its own. Two
@@ -29,13 +25,14 @@ env:
   INSTANCE_ID: i-0dc2acfa10730efee
 
 jobs:
-  # Most commits touch web/ alone. Rebuilding three Rust binaries for a
-  # stylesheet is the difference between a deploy you wait for and one you
-  # do not notice.
+  # Whether this commit can change an image at all. Many touch only the
+  # workflow, the deploy scripts or compose, and those need no build — but
+  # when one is needed it is all four, so that every sha names a complete
+  # set and a rollback to it finds every image it asks for.
   scope:
     runs-on: ubuntu-latest
     outputs:
-      groups: ${{ steps.pick.outputs.groups }}
+      build: ${{ steps.pick.outputs.build }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -43,7 +40,7 @@ jobs:
       - id: pick
         run: |
           if [ "${{ github.event_name }}" = workflow_dispatch ]; then
-            echo "groups=${{ inputs.targets }}" >> "$GITHUB_OUTPUT"; exit 0
+            echo "build=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
 
           base="${{ github.event.pull_request.base.sha || github.event.before }}"
@@ -51,19 +48,17 @@ jobs:
           # compare against. Build everything rather than guess.
           if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] \
              || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-            echo "groups=default" >> "$GITHUB_OUTPUT"; exit 0
+            echo "build=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
 
           changed=$(git diff --name-only "$base" ${{ github.sha }})
           echo "$changed"
 
-          groups=
-          grep -qE '^(crates/|prover/|Cargo\.(toml|lock)|contracts/)' <<<"$changed" && groups="rust"
-          grep -qE '^web/' <<<"$changed" && groups="$groups web"
-          # The Dockerfile is shared, so a change to it invalidates all four.
-          grep -qE '^(Dockerfile|docker-bake\.hcl|\.dockerignore)$' <<<"$changed" && groups="default"
-
-          echo "groups=$(echo $groups)" >> "$GITHUB_OUTPUT"
+          if grep -qE '^(crates/|prover/|contracts/|web/|Cargo\.(toml|lock)|Dockerfile|docker-bake\.hcl|\.dockerignore)' <<<"$changed"; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          fi
 
   build:
     needs: scope
@@ -74,22 +69,22 @@ jobs:
       - uses: docker/setup-buildx-action@v3
 
       - uses: aws-actions/configure-aws-credentials@v4
-        if: needs.scope.outputs.groups != ''
+        if: needs.scope.outputs.build == 'true'
         with:
           role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/veil402-github-deploy
           aws-region: ${{ env.AWS_REGION }}
 
       - id: ecr
-        if: needs.scope.outputs.groups != ''
+        if: needs.scope.outputs.build == 'true'
         uses: aws-actions/amazon-ecr-login@v2
 
       - uses: docker/bake-action@v5
-        if: needs.scope.outputs.groups != ''
+        if: needs.scope.outputs.build == 'true'
         with:
           # Only the HCL. Left to itself bake also reads compose.yaml, whose
           # required variables belong to a running host and are not set here.
           files: docker-bake.hcl
-          targets: ${{ needs.scope.outputs.groups }}
+          targets: default
           # A pull request proves the image builds; only main publishes one.
           push: ${{ github.event_name != 'pull_request' }}
         env:
@@ -98,7 +93,7 @@ jobs:
           VITE_PLAYGROUND_URL: ${{ vars.VITE_PLAYGROUND_URL }}
 
   deploy:
-    needs: build
+    needs: [scope, build]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions: { contents: read, id-token: write }
@@ -122,16 +117,25 @@ jobs:
       - name: Deploy
         run: |
           bucket=veil402-backups-${{ secrets.AWS_ACCOUNT_ID }}
-          sha=${{ github.sha }}
+          # No build means no image under this sha. Moving the tag anyway
+          # would ask the host for something that was never pushed; "keep"
+          # tells it to stay on what it is running and take the config only.
+          if [ "${{ needs.scope.outputs.build }}" = true ]; then
+            sha=${{ github.sha }}
+          else
+            sha=keep
+          fi
+          echo "deploying tag: $sha"
 
           # Built with jq rather than inline: the shorthand parser does not
           # take JSON, and hand-quoting a command list into it is how a
           # deploy ends up running something subtly different.
-          jq -n --arg b "$bucket" --arg s "$sha" --arg r "$AWS_REGION" '{
+          jq -n --arg b "$bucket" --arg s "$sha" --arg r "$AWS_REGION" \
+                --arg rel "${{ github.sha }}" '{
             commands: [
               "set -euo pipefail",
               "cd /home/ec2-user/veil402",
-              "aws s3 cp s3://\($b)/releases/\($s).tgz /tmp/release.tgz --region \($r)",
+              "aws s3 cp s3://\($b)/releases/\($rel).tgz /tmp/release.tgz --region \($r)",
               "tar xzf /tmp/release.tgz -C /home/ec2-user/veil402",
               "chown -R ec2-user:ec2-user /home/ec2-user/veil402/compose.yaml /home/ec2-user/veil402/deploy",
               "sudo -u ec2-user ./deploy/deploy.sh \($s)"

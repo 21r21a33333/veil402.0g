@@ -1,5 +1,9 @@
 # The stack as it runs on one host.
 #
+# Images only, never built from here: `docker buildx bake` is the build, and
+# an image that is missing should stop a deploy rather than be quietly made
+# on the host.
+#
 # Only Caddy is published. The daemon, gateway and relay talk over the
 # internal network and are not reachable from outside, which keeps the
 # operator surface and the seller's signer off the internet entirely.
@@ -27,7 +31,6 @@ services:
   relay:
     <<: *rust
     image: 954903081032.dkr.ecr.eu-west-1.amazonaws.com/veil402-relay:${TAG:-latest}
-    build: { context: ., target: relay }
     environment:
       # Loopback in the developer's .env means unreachable in a container.
       VEIL_RELAY_BIND: 0.0.0.0:8403
@@ -49,7 +52,6 @@ services:
   gateway:
     <<: *rust
     image: 954903081032.dkr.ecr.eu-west-1.amazonaws.com/veil402-gateway:${TAG:-latest}
-    build: { context: ., target: gateway }
     environment:
       VEIL_GATEWAY_BIND: 0.0.0.0:8401
       VEIL_WORKER: /usr/local/bin/veil402-gnark
@@ -78,7 +80,6 @@ services:
   daemon:
     <<: *rust
     image: 954903081032.dkr.ecr.eu-west-1.amazonaws.com/veil402-daemon:${TAG:-latest}
-    build: { context: ., target: daemon }
     environment:
       VEIL_LISTEN: 0.0.0.0:8402
       VEIL_WORKER: /usr/local/bin/veil402-gnark
@@ -153,11 +154,6 @@ services:
 
   console:
     image: 954903081032.dkr.ecr.eu-west-1.amazonaws.com/veil402-console:${TAG:-latest}
-    build:
-      context: .
-      target: console
-      args:
-        VITE_PLAYGROUND_URL: ${VITE_PLAYGROUND_URL:-}
     restart: unless-stopped
     networks: [veil]
     ports: ["80:80", "443:443", "443:443/udp"]
