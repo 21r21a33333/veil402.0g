@@ -1,0 +1,6 @@
+.env.b
+*.log
+*.db
+*.db-*
+*.redb
+*.sol

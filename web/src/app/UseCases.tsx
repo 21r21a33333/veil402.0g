@@ -79,9 +79,8 @@ export function UseCases({ v }: { v: LandingBindings }) {
     >
       <a
         className={s.s530}
-        href="https://phala.com/success-stories/financial-services"
-        target="_blank"
-        rel="noopener"
+        href="/console"
+        onClick={v.openConsole}
         onMouseEnter={v.uzOn1}
         onMouseLeave={v.uzOff}
         style={{ '--d0': v.uzOp, '--d1': v.uzUp } as CSSVars}
@@ -217,16 +216,15 @@ export function UseCases({ v }: { v: LandingBindings }) {
               className={s.s552}
               style={{ '--d0': v.uzC1 } as CSSVars}
             >
-              READ THE REPORT
+              OPEN THE CONSOLE
             </span>
           </div>
         </div>
       </a>
       <a
         className={s.s553}
-        href="https://phala.com/success-stories/healthcare-research"
-        target="_blank"
-        rel="noopener"
+        href="/console"
+        onClick={v.openConsole}
         onMouseEnter={v.uzOn2}
         onMouseLeave={v.uzOff}
         style={{ '--d0': v.uzOp, '--d1': v.uzUp } as CSSVars}
@@ -365,16 +363,15 @@ export function UseCases({ v }: { v: LandingBindings }) {
               className={s.s568}
               style={{ '--d0': v.uzC2 } as CSSVars}
             >
-              READ THE REPORT
+              OPEN THE CONSOLE
             </span>
           </div>
         </div>
       </a>
       <a
         className={s.s569}
-        href="https://tinfoil.sh/"
-        target="_blank"
-        rel="noopener"
+        href="/console"
+        onClick={v.openConsole}
         onMouseEnter={v.uzOn3}
         onMouseLeave={v.uzOff}
         style={{ '--d0': v.uzOp, '--d1': v.uzUp } as CSSVars}
@@ -516,16 +513,15 @@ export function UseCases({ v }: { v: LandingBindings }) {
               className={s.s583}
               style={{ '--d0': v.uzC3 } as CSSVars}
             >
-              SEE TINFOIL
+              OPEN THE CONSOLE
             </span>
           </div>
         </div>
       </a>
       <a
         className={s.s584}
-        href="https://phala.com/success-stories/ai-saas-platform"
-        target="_blank"
-        rel="noopener"
+        href="/console"
+        onClick={v.openConsole}
         onMouseEnter={v.uzOn4}
         onMouseLeave={v.uzOff}
         style={{ '--d0': v.uzOp, '--d1': v.uzUp } as CSSVars}
@@ -662,16 +658,15 @@ export function UseCases({ v }: { v: LandingBindings }) {
               className={s.s598}
               style={{ '--d0': v.uzC4 } as CSSVars}
             >
-              READ THE REPORT
+              OPEN THE CONSOLE
             </span>
           </div>
         </div>
       </a>
       <a
         className={s.s599}
-        href="https://phala.com/success-stories/decentralized-ai"
-        target="_blank"
-        rel="noopener"
+        href="/console"
+        onClick={v.openConsole}
         onMouseEnter={v.uzOn5}
         onMouseLeave={v.uzOff}
         style={{ '--d0': v.uzOp, '--d1': v.uzUp } as CSSVars}
@@ -832,16 +827,15 @@ export function UseCases({ v }: { v: LandingBindings }) {
               className={s.s613}
               style={{ '--d0': v.uzC5 } as CSSVars}
             >
-              READ THE REPORT
+              OPEN THE CONSOLE
             </span>
           </div>
         </div>
       </a>
       <a
         className={s.s614}
-        href="https://phala.com/success-stories/legal"
-        target="_blank"
-        rel="noopener"
+        href="/console"
+        onClick={v.openConsole}
         onMouseEnter={v.uzOn6}
         onMouseLeave={v.uzOff}
         style={{ '--d0': v.uzOp, '--d1': v.uzUp } as CSSVars}
@@ -975,7 +969,7 @@ export function UseCases({ v }: { v: LandingBindings }) {
               className={s.s628}
               style={{ '--d0': v.uzC6 } as CSSVars}
             >
-              READ THE REPORT
+              OPEN THE CONSOLE
             </span>
           </div>
         </div>

@@ -1,4 +1,4 @@
-import { Fragment } from 'react'
+import { Fragment, type CSSProperties } from 'react'
 import type { CSSVars } from '../ui/css-vars'
 import type { ConsoleBindings } from './useConsoleBindings'
 import s from './console.module.css'
@@ -90,7 +90,7 @@ export function ConsoleView({ v }: { v: ConsoleBindings }) {
             <span
               className={s.s011}
             >
-              HW
+              V4
             </span>
             <span
               className={s.s012}
@@ -98,7 +98,7 @@ export function ConsoleView({ v }: { v: ConsoleBindings }) {
               <span
                 className={s.s013}
               >
-                Hashira Works
+                Veil402
               </span>
               <span
                 className={s.s014}
@@ -133,38 +133,6 @@ export function ConsoleView({ v }: { v: ConsoleBindings }) {
                     Shielded pool
                   </h1>
                 </div>
-                <div
-                  className={s.s028}
-                >
-                  <span
-                    className={s.s029}
-                  >
-                    <span
-                      className={s.s030}
-                    >
-                      {v.loading ? <Skel w={26} h={16} /> : v.noteCount}
-                    </span>
-                    <span
-                      className={s.s031}
-                    >
-                      NOTES
-                    </span>
-                  </span>
-                  <span
-                    className={s.s029}
-                  >
-                    <span
-                      className={s.s032}
-                    >
-                      {v.loading ? <Skel w={42} h={16} /> : v.anonSet}
-                    </span>
-                    <span
-                      className={s.s031}
-                    >
-                      ANONYMITY SET
-                    </span>
-                  </span>
-                </div>
               </div>
               <div
                 className={s.s033}
@@ -186,15 +154,15 @@ export function ConsoleView({ v }: { v: ConsoleBindings }) {
                   >
                     {v.loading ? <Skel w={74} h={40} r={5} /> : <>.{v.balDec}</>}
                   </span>
-                </div>
-                <div
-                  className={s.s037}
-                >
                   <span
                     className={s.s038}
                   >
                     USDC
                   </span>
+                </div>
+                <div
+                  className={s.s037}
+                >
                   <span
                     className={s.s039}
                   >
@@ -381,35 +349,31 @@ export function ConsoleView({ v }: { v: ConsoleBindings }) {
                     Agents
                   </h2>
                   <div
-                    className={s.s028}
+                    className={s.agentStats}
                   >
                     <span
-                      className={s.s029}
+                      className={s.agentStat}
                     >
                       <span
-                        className={s.s030}
+                        className={s.agentStatN}
                       >
-                        {v.loading ? <Skel w={20} h={16} /> : v.agentN}
+                        {v.loading ? <Skel w={14} h={14} /> : v.agentN}
                       </span>
-                      <span
-                        className={s.s031}
-                      >
-                        MANDATES
-                      </span>
+                      mandates
                     </span>
                     <span
-                      className={s.s029}
+                      className={s.agentStat}
                     >
                       <span
-                        className={s.s032}
-                      >
-                        {v.loading ? <Skel w={20} h={16} /> : v.agentA}
-                      </span>
+                        className={s.agentLive}
+                        aria-hidden="true"
+                      />
                       <span
-                        className={s.s031}
+                        className={s.agentStatN}
                       >
-                        ACTIVE
+                        {v.loading ? <Skel w={14} h={14} /> : v.agentA}
                       </span>
+                      active
                     </span>
                   </div>
                 </div>
@@ -1321,38 +1285,6 @@ export function ConsoleView({ v }: { v: ConsoleBindings }) {
                 >
                   Escrowed sessions
                 </h2>
-                <div
-                  className={s.s028}
-                >
-                  <span
-                    className={s.s029}
-                  >
-                    <span
-                      className={s.s030}
-                    >
-                      x402
-                    </span>
-                    <span
-                      className={s.s031}
-                    >
-                      PROTOCOL
-                    </span>
-                  </span>
-                  <span
-                    className={s.s029}
-                  >
-                    <span
-                      className={s.s032}
-                    >
-                      TEE
-                    </span>
-                    <span
-                      className={s.s031}
-                    >
-                      METERED IN
-                    </span>
-                  </span>
-                </div>
               </div>
               <div
                 className={s.s160}
@@ -1630,6 +1562,9 @@ export function ConsoleView({ v }: { v: ConsoleBindings }) {
                   <div
                     className={s.s220}
                   >
+                    <div
+                      className={s.s220i}
+                    >
                     <span
                       className={s.s213}
                     >
@@ -1653,10 +1588,14 @@ export function ConsoleView({ v }: { v: ConsoleBindings }) {
                       </div>
                       </Fragment>
                     ))}
+                    </div>
                   </div>
                   <div
                     className={s.s224}
                   >
+                    <div
+                      className={s.s224i}
+                    >
                     <span
                       className={s.s225}
                     >
@@ -1674,6 +1613,7 @@ export function ConsoleView({ v }: { v: ConsoleBindings }) {
                     </span>
                     <span
                       className={s.s227}
+                      style={{ '--amt-len': v.selV.amountF.length } as CSSProperties}
                     >
                       {v.loading ? <Skel w={70} h={20} r={4} /> : v.selV.amountF}
                     </span>
@@ -1682,6 +1622,7 @@ export function ConsoleView({ v }: { v: ConsoleBindings }) {
                     >
                       {v.selV.meta}
                     </span>
+                    </div>
                   </div>
                   {v.hasSel ? (
                     <>

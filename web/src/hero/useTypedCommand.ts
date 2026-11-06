@@ -2,11 +2,11 @@ import { Fragment, createElement, useCallback, useEffect, useRef, useState, type
 
 /** Split so each run can be tinted separately in the hero. */
 export const INSTALL_COMMAND_PARTS = [
-  'curl',
-  ' -fsSL',
-  ' https://veil402.xyz/install.sh',
-  ' |',
-  ' bash',
+  'gh',
+  ' repo',
+  ' clone',
+  ' veil402-0g/veil402',
+  '',
 ] as const
 
 export const INSTALL_COMMAND = INSTALL_COMMAND_PARTS.join('')

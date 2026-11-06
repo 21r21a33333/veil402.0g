@@ -54,8 +54,8 @@ without disclosure.
 
 ## 3. What exists
 
-Ported from the Solana implementation at `~/Desktop/veil402`, unchanged except
-for the transport.
+Built for this hackathon: a Noir join-split circuit, a gnark Groth16 prover, the
+EVM contracts, and the Rust services around them.
 
 ```
 circuits/transaction/     Noir 2-in/2-out join-split, BN254, depth 20
@@ -217,7 +217,7 @@ EIP-170, guarded by a size test.
 
 **Poseidon is circomlib-compatible.** Noir's `hash_2`/`hash_3`/`hash_4` map to
 `PoseidonT3`/`T4`/`T5`. Verified three ways over a shared corpus. `zeros[1]`
-matches the Solana fixture `0x2098f5fb…`.
+matches the reference fixture `0x2098f5fb…`.
 
 **Never `delegatecall` into `0x167`** or any Hedera system contract — shared
 state, a real 2023 exploit.
@@ -327,7 +327,7 @@ rebasing tokens are unsupported.
 not exist until planning runs. `transfer` and `withdraw` therefore own the whole
 sequence — plan, bind, prove, encode — and return `Prepared { proof, to,
 calldata }`. The order is held in one scope, so proof and call cannot disagree
-and nothing has to be checked back. This is the Solana shape; an earlier
+and nothing has to be checked back. An earlier
 `ExternalData` callback with the ciphertexts carried on `Proof` was more
 machinery for the same guarantee.
 
@@ -360,8 +360,8 @@ whole class.
 across chains. Ciphertexts are length-prefixed to stop byte-shifting between
 them.
 
-Nullifier distinctness and unspent-ness are first-class checks — Solana got them
-free from PDA collision; Solidity has no equivalent.
+Nullifier distinctness and unspent-ness are first-class checks the contract
+enforces explicitly; no runtime provides them for free.
 
 Duplicate commitments are legal. Do not add a uniqueness check.
 

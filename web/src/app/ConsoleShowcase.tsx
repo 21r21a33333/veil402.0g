@@ -1418,24 +1418,9 @@ export function ConsoleShowcase({ v }: { v: LandingBindings }) {
                           >
                             <img
                               className={s.s263}
-                              src="/logos/openclaw.svg"
-                              alt="OpenClaw"
-                              title="OpenClaw"
-                            />
-                          </span>
-                        </div>
-                        <div
-                          className={s.s264}
-                          style={{ '--d0': v.tile5, '--d1': v.a5O } as CSSVars}
-                        >
-                          <span
-                            className={s.s262}
-                          >
-                            <img
-                              className={s.s263}
-                              src="/logos/hermes.svg"
-                              alt="Hermes"
-                              title="Hermes"
+                              src="https://github.com/langflow-ai.png?size=128"
+                              alt="Langflow"
+                              title="Langflow"
                             />
                           </span>
                         </div>
@@ -1622,7 +1607,7 @@ export function ConsoleShowcase({ v }: { v: LandingBindings }) {
                           <span
                             className={s.s279}
                           >
-                            hermes
+                            langflow
                           </span>
                           <span
                             className={s.s280}
@@ -2217,7 +2202,7 @@ export function ConsoleShowcase({ v }: { v: LandingBindings }) {
                     className={s.s360}
                     style={{ '--d0': v.rY5, '--d1': `opacity .4s ease ${v.rYd5}` } as CSSVars}
                   >
-                    Use Veil402 with OpenClaw, Hermes, OpenHands, Aider, and any OpenAI-compatible tool. Just swap your API key and base URL. No SDK required.
+                    Use Veil402 with Aider, OpenHands, Langflow, and any OpenAI-compatible tool. Just swap your API key and base URL. No SDK required.
                   </span>
                 </span>
               </span>
@@ -2275,7 +2260,7 @@ export function ConsoleShowcase({ v }: { v: LandingBindings }) {
                       className={s.s365}
                       style={{ '--d0': v.rY5, '--d1': `opacity .4s ease ${v.rYd5}` } as CSSVars}
                     >
-                      Use Veil402 with OpenClaw, Hermes, OpenHands, Aider, and any OpenAI-compatible tool. Just swap your API key and base URL. No SDK required.
+                      Use Veil402 with Aider, OpenHands, Langflow, and any OpenAI-compatible tool. Just swap your API key and base URL. No SDK required.
                     </span>
                   </span>
                 </span>
