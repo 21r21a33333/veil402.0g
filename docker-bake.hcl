@@ -22,6 +22,10 @@ variable "PLATFORMS" { default = ["linux/amd64"] }
 
 group "default" { targets = ["daemon", "gateway", "relay", "console"] }
 
+# Built apart from the rest: its image is measured, so it is only ever made
+# deliberately and on a host that can sign it.
+group "enclave" { targets = ["enclave"] }
+
 # What a change under crates/ or prover/ rebuilds.
 group "rust" { targets = ["daemon", "gateway", "relay"] }
 
@@ -80,6 +84,14 @@ target "relay" {
   tags       = tags("relay")
   cache-from = cache_from("relay")
   cache-to   = cache_to("relay")
+}
+
+target "enclave" {
+  inherits   = ["_common"]
+  target     = "enclave"
+  tags       = tags("enclave")
+  cache-from = cache_from("enclave")
+  cache-to   = cache_to("enclave")
 }
 
 target "console" {

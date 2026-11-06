@@ -1,0 +1,17 @@
+[Unit]
+Description=Run the veil402 meter in a Nitro enclave
+After=nitro-enclaves-allocator.service veil402-vsock-proxy@8000.service
+Requires=nitro-enclaves-allocator.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Pinned so the gateway's configuration does not have to be rewritten every
+# time the enclave is replaced.
+ExecStart=/usr/bin/nitro-cli run-enclave --eif-path /home/ec2-user/veil402-enclave.eif \
+  --cpu-count 2 --memory 4096 --enclave-cid 16
+ExecStop=/usr/bin/nitro-cli terminate-enclave --enclave-name veil402-enclave
+User=root
+
+[Install]
+WantedBy=multi-user.target

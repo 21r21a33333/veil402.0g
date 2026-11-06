@@ -1,0 +1,16 @@
+[Unit]
+Description=Relay enclave vsock port %i to its host
+# The enclave has no network of its own: these are the only two ways out,
+# and each is pinned to one host rather than opened to the internet.
+After=nitro-enclaves-allocator.service
+Requires=nitro-enclaves-allocator.service
+
+[Service]
+EnvironmentFile=/etc/veil402/vsock-%i.conf
+ExecStart=/usr/bin/vsock-proxy %i ${HOST} 443
+Restart=always
+RestartSec=5
+User=root
+
+[Install]
+WantedBy=multi-user.target

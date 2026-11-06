@@ -63,18 +63,18 @@ services:
       VEIL_ARTIFACTS: /opt/veil402/artifacts/transaction-v4
       VEIL_GATEWAY_STATE: /state/gateway-sessions.redb
       VEIL_GATEWAY_WALLET_STATE: /state/gateway-wallet.redb
+      # The meter runs beside this process, not in it. The seed the env file
+      # carries for every container is taken back here: a gateway that still
+      # had one would still be able to read the traffic.
+      VEIL_ENCLAVE_CID: "${VEIL_ENCLAVE_CID:-}"
+      VEIL_ROOT_SEED: ""
+    devices: ["/dev/vsock"]
     volumes: [gateway-state:/state]
     read_only: true
     tmpfs:
       - /tmp:size=64m,mode=1777
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    # P2: the enclave moves out of this process and onto vsock. The device and
-    # the context id belong here then; leaving the shape in place means that
-    # phase edits this file rather than restructuring it.
-    # devices: ["/dev/vsock"]
-    # environment:
-    #   VEIL_ENCLAVE_CID: "16"
     healthcheck:
       test: ["CMD", "/usr/local/bin/veil402-gateway", "--healthcheck"]
       interval: 10s

@@ -50,7 +50,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
       -p veil402-daemon -p veil402-gateway -p veil402-relay \
  && mkdir -p /out \
  && cp target/release/veil402-daemon target/release/veil402-gateway \
-       target/release/veil402-relay /out/ \
+       target/release/veil402-relay target/release/enclaved /out/ \
  && strip /out/* \
  # A directory the runtime can own, so a named volume mounted over it is
  # writable by the non-root user rather than by root alone.
@@ -115,6 +115,24 @@ ENTRYPOINT ["/usr/local/bin/veil402-relay"]
 # Caddy serves the console and is the only thing the internet reaches: it
 # terminates TLS, passes /v1 through for agents, and puts the operator
 # surface behind a password.
+# --- the enclave ------------------------------------------------------
+# Converted to an EIF by nitro-cli, so this image's content is what PCR0
+# measures. Everything in it is therefore part of what a buyer is told they
+# are trusting, which is the argument for keeping it to the binary, the
+# prover and the proving keys — and nothing that could execute besides.
+#
+# The seed is not here and cannot be: it is agreed with KMS at boot, against
+# a point this image fixes.
+FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f AS enclave
+COPY --from=builder /out/enclaved /usr/local/bin/enclaved
+# The enclave proves its own settlements, so the prover rides along.
+COPY --from=prover /veil402-gnark /usr/local/bin/veil402-gnark
+COPY prover/veil402-gnark/artifacts/transaction-v4 /opt/veil402/artifacts/transaction-v4
+# Root inside the enclave is not root on the parent: the whole machine is
+# the boundary, and there is nobody else in here to be protected from.
+USER root
+ENTRYPOINT ["/usr/local/bin/enclaved"]
+
 FROM caddy:2-alpine@sha256:ae5e525ca6773b0a4ce579c774cb39b3147e1576084139229517bdbcfe3ed812 AS console
 COPY --from=web /web/dist /srv
 COPY deploy/Caddyfile /etc/caddy/Caddyfile

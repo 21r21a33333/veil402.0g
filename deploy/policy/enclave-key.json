@@ -1,0 +1,50 @@
+{
+  "Version": "2012-10-17",
+  "Id": "veil402-enclave-seed",
+  "Statement": [
+    {
+      "Sid": "OnlyASignedEnclaveUnderOurRoleDerives",
+      "Effect": "Allow",
+      "Principal": { "AWS": "__ROLE_ARN__" },
+      "Action": "kms:DeriveSharedSecret",
+      "Resource": "*",
+      "Condition": {
+        "StringEqualsIgnoreCase": {
+          "kms:RecipientAttestation:PCR8": "__PCR8__",
+          "kms:RecipientAttestation:PCR3": "__PCR3__"
+        }
+      }
+    },
+    {
+      "Sid": "NoPublicKeyHarvestOrGrants",
+      "Effect": "Deny",
+      "Principal": { "AWS": "*" },
+      "Action": ["kms:GetPublicKey", "kms:CreateGrant"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "AdminNeverCrypto",
+      "Effect": "Deny",
+      "Principal": { "AWS": "__ADMIN_ARN__" },
+      "Action": "kms:DeriveSharedSecret",
+      "Resource": "*"
+    },
+    {
+      "Sid": "AdminCanManageNotUse",
+      "Effect": "Allow",
+      "Principal": { "AWS": "__ADMIN_ARN__" },
+      "Action": [
+        "kms:DescribeKey",
+        "kms:GetKeyPolicy",
+        "kms:PutKeyPolicy",
+        "kms:ScheduleKeyDeletion",
+        "kms:CancelKeyDeletion",
+        "kms:TagResource",
+        "kms:CreateAlias",
+        "kms:DeleteAlias",
+        "kms:ListResourceTags"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
