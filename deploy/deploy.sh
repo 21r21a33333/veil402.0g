@@ -58,6 +58,11 @@ held = {p["Name"].rsplit("/", 1)[1]: p["Value"] for p in rows}
 with open(out, "w") as f:
     f.write(open(defaults).read().rstrip() + "\n\n# --- from SSM ---\n")
     for name in sorted(held):
+        # Anything that is not one line is not an environment variable. The
+        # Arc credentials are a JSON document and have their own file below;
+        # left here they end the env file at the first newline.
+        if "\n" in held[name]:
+            continue
         f.write(f"{name}={held[name]}\n")
 
 # The second daemon is the same image with another wallet, and the key names
