@@ -54,7 +54,10 @@ jobs:
           changed=$(git diff --name-only "$base" ${{ github.sha }})
           echo "$changed"
 
-          if grep -qE '^(crates/|prover/|contracts/|web/|Cargo\.(toml|lock)|Dockerfile|docker-bake\.hcl|\.dockerignore)' <<<"$changed"; then
+          # compose.yaml belongs here even though it builds nothing: "keep"
+          # applies it to whatever images are running, and config a running
+          # binary cannot read takes the host down with no tag to go back to.
+          if grep -qE '^(crates/|prover/|contracts/|web/|Cargo\.(toml|lock)|Dockerfile|docker-bake\.hcl|\.dockerignore|compose\.yaml)' <<<"$changed"; then
             echo "build=true" >> "$GITHUB_OUTPUT"
           else
             echo "build=false" >> "$GITHUB_OUTPUT"
