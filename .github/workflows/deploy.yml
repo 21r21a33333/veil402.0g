@@ -115,7 +115,7 @@ jobs:
       - name: Ship the release
         run: |
           bucket=veil402-backups-${{ secrets.AWS_ACCOUNT_ID }}
-          tar czf release.tgz compose.yaml deploy/
+          tar czf release.tgz compose.yaml deploy/ playground/components
           aws s3 cp release.tgz "s3://$bucket/releases/${{ github.sha }}.tgz"
 
       - name: Deploy
