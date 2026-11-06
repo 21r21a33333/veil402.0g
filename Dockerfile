@@ -18,10 +18,13 @@
 #   docker buildx build --target daemon -t veil402-daemon .
 
 # --- rust ---------------------------------------------------------------
-# Ahead of the workspace's 1.94.1 MSRV. Tag-pinned rather than digest-pinned:
-# these services are not measured. The P2 enclave image must digest-pin, since
-# its PCR0 is what the KMS key policy gates on.
-FROM rust:1.97-bookworm AS chef
+# Ahead of the workspace's 1.94.1 MSRV. Digest-pinned, like every base here: a
+# tag is a moving target, and the enclave's PCR0 is a hash of the image it is
+# built from. The KMS key gates on the signing certificate rather than on PCR0,
+# so a republished base would not lock anyone out — it would do something
+# worse, and quietly: the measurement a buyer checks against the registry would
+# stop matching the source it claims to be.
+FROM rust:1.97-bookworm@sha256:0e2bcaef56d041a486784e54104a81aebe0da44bd03019bd70bc0401e42e4a97 AS chef
 RUN cargo install cargo-chef --locked
 WORKDIR /app
 
@@ -55,7 +58,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
 
 # --- gnark prover -------------------------------------------------------
 # Static, so the distroless runtime needs nothing to run it.
-FROM golang:1.24-bookworm AS prover
+FROM golang:1.24-bookworm@sha256:1a6d4452c65dea36aac2e2d606b01b4a029ec90cc1ae53890540ce6173ea77ac AS prover
 WORKDIR /src
 COPY prover/veil402-gnark/go.mod prover/veil402-gnark/go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
@@ -65,7 +68,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /veil402-gnark .
 
 # --- console ------------------------------------------------------------
-FROM node:22-bookworm-slim AS web
+FROM node:22-bookworm-slim@sha256:5ec23b7c622b00547753bc6ffd78085dd868a68aeb41c8e0a1418f033e13d96d AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
@@ -78,7 +81,7 @@ ARG VITE_PLAYGROUND_URL
 RUN npm run build
 
 # --- runtimes -----------------------------------------------------------
-FROM gcr.io/distroless/cc-debian12:nonroot AS daemon
+FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f AS daemon
 COPY --from=builder /out/veil402-daemon /usr/local/bin/veil402-daemon
 COPY --from=prover /veil402-gnark /usr/local/bin/veil402-gnark
 # Tracked in git, so a clone carries the proving key and nothing fetches it.
@@ -90,7 +93,7 @@ ENV VEIL_WORKER=/usr/local/bin/veil402-gnark \
 EXPOSE 8402
 ENTRYPOINT ["/usr/local/bin/veil402-daemon"]
 
-FROM gcr.io/distroless/cc-debian12:nonroot AS gateway
+FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f AS gateway
 COPY --from=builder /out/veil402-gateway /usr/local/bin/veil402-gateway
 # The seller proves its own settlements, so it carries the worker and keys too.
 COPY --from=prover /veil402-gnark /usr/local/bin/veil402-gnark
@@ -102,7 +105,7 @@ ENV VEIL_WORKER=/usr/local/bin/veil402-gnark \
 EXPOSE 8401
 ENTRYPOINT ["/usr/local/bin/veil402-gateway"]
 
-FROM gcr.io/distroless/cc-debian12:nonroot AS relay
+FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f AS relay
 COPY --from=builder /out/veil402-relay /usr/local/bin/veil402-relay
 COPY --from=builder --chown=65532:65532 /state /state
 ENV VEIL_RELAY_BIND=0.0.0.0:8403
@@ -112,7 +115,7 @@ ENTRYPOINT ["/usr/local/bin/veil402-relay"]
 # Caddy serves the console and is the only thing the internet reaches: it
 # terminates TLS, passes /v1 through for agents, and puts the operator
 # surface behind a password.
-FROM caddy:2-alpine AS console
+FROM caddy:2-alpine@sha256:ae5e525ca6773b0a4ce579c774cb39b3147e1576084139229517bdbcfe3ed812 AS console
 COPY --from=web /web/dist /srv
 COPY deploy/Caddyfile /etc/caddy/Caddyfile
 EXPOSE 80 443

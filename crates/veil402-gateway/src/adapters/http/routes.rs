@@ -67,7 +67,7 @@ async fn agree(
     let Ok(session) = body.parse() else {
         return malformed("nullifier");
     };
-    service.agree(&session).map_or_else(Into::into, Response::ok)
+    service.agree(&session).await.map_or_else(Into::into, Response::ok)
 }
 
 async fn accept(
