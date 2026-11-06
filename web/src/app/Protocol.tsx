@@ -79,7 +79,9 @@ export function Protocol({ v }: { v: LandingBindings }) {
         className={s.s435}
         style={{ '--d0': v.vxOp, '--d1': v.vxUp } as CSSVars}
       >
-        A VPN hides your identity. Veil402{' '}
+        Private inference has two layers. 0G’s confidential compute hides your
+        prompt; the payer layer — your account, API key, billing identity — is
+        still exposed. A VPN hides your identity; Veil402{' '}
         <span
           className={s.s436}
           style={{ '--d0': v.vxHc, '--d1': v.vxHl } as CSSVars}

@@ -218,7 +218,7 @@ export function Hero({ v }: { v: LandingBindings }) {
             className={s.s045}
             style={{ '--d0': v.hOp, '--d1': v.hUp } as CSSVars}
           >
-            402-powered AI infrastructure that keeps your data{' '}
+            402-powered payment rails that keep every agent’s spend{' '}
             <span
               className={s.s046}
               style={{ '--d0': `${v.hHp1},0 100%`, '--d1': `${v.hHl1} 100%,${v.hHl1} 1.5px` } as CSSVars}
@@ -226,16 +226,16 @@ export function Hero({ v }: { v: LandingBindings }) {
               private
             </span>
             <span>
-              , makes execution{' '}
+              {' '}and settle only on{' '}
             </span>
             <span
               className={s.s047}
               style={{ '--d0': `${v.hHp2},0 100%`, '--d1': `${v.hHl2} 100%,${v.hHl2} 1.5px` } as CSSVars}
             >
-              verifiable
+              verified execution
             </span>
             <span>
-              , and enables{' '}
+              {' '}—{' '}
             </span>
             <span
               className={s.s048}
@@ -253,7 +253,7 @@ export function Hero({ v }: { v: LandingBindings }) {
               selective auditability
             </span>
             <span>
-              .
+              , on top of 0G’s confidential compute.
             </span>
           </p>
           <div
@@ -272,7 +272,7 @@ export function Hero({ v }: { v: LandingBindings }) {
                 className={s.s053}
                 aria-hidden="true"
               >
-                curl -fsSL https://veil402.xyz/install.sh | bash
+                gh repo clone veil402-0g/veil402
               </span>
               <span
                 className={s.s054}
@@ -379,7 +379,9 @@ export function Hero({ v }: { v: LandingBindings }) {
             </a>
             <a
               className={s.s057}
-              href="#"
+              href="https://github.com/veil402-0g/veil402"
+              target="_blank"
+              rel="noopener"
               onMouseEnter={v.h2on}
               onMouseLeave={v.h2off}
             >
