@@ -20,7 +20,7 @@ variable "VITE_PLAYGROUND_URL" { default = "" }
 # the build for nothing.
 variable "PLATFORMS" { default = ["linux/amd64"] }
 
-group "default" { targets = ["daemon", "gateway", "relay", "console"] }
+group "default" { targets = ["daemon", "gateway", "relay", "console", "agent"] }
 
 # Built apart from the rest: its image is measured, so it is only ever made
 # deliberately and on a host that can sign it.
@@ -92,6 +92,14 @@ target "enclave" {
   tags       = tags("enclave")
   cache-from = cache_from("enclave")
   cache-to   = cache_to("enclave")
+}
+
+target "agent" {
+  inherits   = ["_common"]
+  target     = "agent"
+  tags       = tags("agent")
+  cache-from = cache_from("agent")
+  cache-to   = cache_to("agent")
 }
 
 target "console" {

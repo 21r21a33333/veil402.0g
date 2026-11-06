@@ -19,7 +19,7 @@ REGISTRY=${REGISTRY:-954903081032.dkr.ecr.eu-west-1.amazonaws.com}
 BUCKET=${BUCKET:-veil402-backups-954903081032}
 # Every secret the services need. Writing a file with fewer would start the
 # stack with a key missing, which fails later and further away.
-SECRETS=${SECRETS:-9}
+SECRETS=${SECRETS:-12}
 # The daemon replays the pool from its cursor on a cold start, and that is
 # slower than everything else here put together.
 DEADLINE=${DEADLINE:-240}
@@ -54,16 +54,36 @@ defaults, raw, out, want = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4
 rows = json.load(open(raw))["Parameters"]
 if len(rows) < want:
     sys.exit(f"only {len(rows)} of {want} secrets came back; refusing to write a partial file")
+held = {p["Name"].rsplit("/", 1)[1]: p["Value"] for p in rows}
 with open(out, "w") as f:
     f.write(open(defaults).read().rstrip() + "\n\n# --- from SSM ---\n")
-    for p in sorted(rows, key=lambda r: r["Name"]):
-        f.write(f'{p["Name"].rsplit("/", 1)[1]}={p["Value"]}\n')
-print(f"env assembled: defaults + {len(rows)} secrets")
+    for name in sorted(held):
+        f.write(f"{name}={held[name]}\n")
+
+# The second daemon is the same image with another wallet, and the key names
+# it reads are fixed. So its own file renames them, and compose layers it
+# over the shared one — interpolation would read the deploy's file instead,
+# which is a different thing entirely.
+pairs = [("VEIL_B_SPEND_KEY", "VEIL_SPEND_KEY"),
+         ("VEIL_B_VIEW_KEY", "VEIL_VIEW_KEY"),
+         ("VEIL_B_SIGNER_KEY", "VEIL_SIGNER_KEY")]
+if all(a in held for a, _ in pairs):
+    with open(out + ".b", "w") as f:
+        for a, b in pairs:
+            f.write(f"{b}={held[a]}\n")
+    print(f"env assembled: defaults + {len(rows)} secrets, and a wallet for the second daemon")
+else:
+    print(f"env assembled: defaults + {len(rows)} secrets")
 PY
 
   chmod 600 "$out"
   mv "$out" "$APP/.env"
   chmod 600 "$APP/.env"
+  if [ -f "$out.b" ]; then
+    chmod 600 "$out.b"
+    mv "$out.b" "$APP/.env.b"
+    chmod 600 "$APP/.env.b"
+  fi
 }
 
 # Config travels with the build it was written for. Rolling the images back
