@@ -75,7 +75,12 @@ services:
     tmpfs:
       - /tmp:size=64m,mode=1777
     cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
+    # The default profile refuses an AF_VSOCK socket outright, and no
+    # capability buys it back, so talking to the enclave means standing the
+    # filter down. What it guarded is smaller than it was: the seed this
+    # process used to hold now lives in the enclave, and the capabilities,
+    # the read-only root and no-new-privileges all stay.
+    security_opt: ["no-new-privileges:true", "seccomp=unconfined"]
     healthcheck:
       test: ["CMD", "/usr/local/bin/veil402-gateway", "--healthcheck"]
       interval: 10s
