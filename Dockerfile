@@ -141,6 +141,11 @@ EXPOSE 80 443
 # The demo seller, and the buyer beside it. Node because that is what they
 # are written in, and the same slim base the web build already pins.
 FROM node:22-bookworm-slim@sha256:5ec23b7c622b00547753bc6ffd78085dd868a68aeb41c8e0a1418f033e13d96d AS agent
+# The seller builds what it sells, so the thing that builds rides along. Its
+# credentials do not: they are mounted, because a token baked into a layer is
+# a token in every copy of the image.
+RUN npm install -g @circle-fin/arc-studio-cli@1.2.2 \
+ && mkdir -p /home/node/.arc-studio && chown -R node:node /home/node/.arc-studio
 COPY demo/agent-a.mjs demo/agent-b.mjs /demo/
 USER node
 ENTRYPOINT ["node", "/demo/agent-b.mjs"]

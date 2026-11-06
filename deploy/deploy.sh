@@ -19,7 +19,7 @@ REGISTRY=${REGISTRY:-954903081032.dkr.ecr.eu-west-1.amazonaws.com}
 BUCKET=${BUCKET:-veil402-backups-954903081032}
 # Every secret the services need. Writing a file with fewer would start the
 # stack with a key missing, which fails later and further away.
-SECRETS=${SECRETS:-12}
+SECRETS=${SECRETS:-13}
 # The daemon replays the pool from its cursor on a cold start, and that is
 # slower than everything else here put together.
 DEADLINE=${DEADLINE:-240}
@@ -72,6 +72,10 @@ if all(a in held for a, _ in pairs):
         for a, b in pairs:
             f.write(f"{b}={held[a]}\n")
     print(f"env assembled: defaults + {len(rows)} secrets, and a wallet for the second daemon")
+if "ARC_CREDENTIALS" in held:
+    # Its own file because the CLI reads a file, not an environment.
+    with open(out + ".arc", "w") as f:
+        f.write(held["ARC_CREDENTIALS"])
 else:
     print(f"env assembled: defaults + {len(rows)} secrets")
 PY
@@ -83,6 +87,14 @@ PY
     chmod 600 "$out.b"
     mv "$out.b" "$APP/.env.b"
     chmod 600 "$APP/.env.b"
+  fi
+  if [ -f "$out.arc" ]; then
+    mkdir -p "$APP/.arc-studio"
+    chmod 700 "$APP/.arc-studio"
+    mv "$out.arc" "$APP/.arc-studio/credentials.json"
+    chmod 600 "$APP/.arc-studio/credentials.json"
+    # The image runs as the node user, which has to be able to read it.
+    chown -R 1000:1000 "$APP/.arc-studio" 2>/dev/null || true
   fi
 }
 
