@@ -65,8 +65,9 @@ services:
       VEIL_GATEWAY_WALLET_STATE: /state/gateway-wallet.redb
       # The meter runs beside this process, not in it. The seed the env file
       # carries for every container is taken back here: a gateway that still
-      # had one would still be able to read the traffic.
-      VEIL_ENCLAVE_CID: "${VEIL_ENCLAVE_CID:-}"
+      # had one would still be able to read the traffic. The context id
+      # arrives through the env file instead — interpolation here would read
+      # the deploy's own file, which is a different one.
       VEIL_ROOT_SEED: ""
     devices: ["/dev/vsock"]
     volumes: [gateway-state:/state]

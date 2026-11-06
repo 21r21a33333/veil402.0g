@@ -16,6 +16,7 @@ APP=${APP:-/home/ec2-user/veil402}
 ENV_FILE="$APP/.deploy.env"
 REGION=${REGION:-eu-west-1}
 REGISTRY=${REGISTRY:-954903081032.dkr.ecr.eu-west-1.amazonaws.com}
+BUCKET=${BUCKET:-veil402-backups-954903081032}
 # Every secret the services need. Writing a file with fewer would start the
 # stack with a key missing, which fails later and further away.
 SECRETS=${SECRETS:-9}
@@ -63,6 +64,25 @@ PY
   chmod 600 "$out"
   mv "$out" "$APP/.env"
   chmod 600 "$APP/.env"
+}
+
+# Config travels with the build it was written for. Rolling the images back
+# without it leaves old binaries reading new settings, which is how a failed
+# deploy becomes a failed rollback rather than a recovered host.
+restore_config() {
+  local tmp; tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' RETURN
+
+  aws s3 cp "s3://$BUCKET/releases/$1.tgz" "$tmp/release.tgz" \
+    --region "$REGION" --only-show-errors || {
+      echo "no release archive for $1; keeping the config that is here" >&2
+      return 1; }
+
+  # compose.yaml and the defaults, never deploy/ wholesale: this script is
+  # being read from that directory as it runs.
+  tar xzf "$tmp/release.tgz" -C "$tmp" compose.yaml deploy/env.defaults || return 1
+  cp "$tmp/compose.yaml" "$APP/compose.yaml"
+  cp "$tmp/deploy/env.defaults" "$APP/deploy/env.defaults"
 }
 
 set_tag() {
@@ -148,6 +168,9 @@ if ! reachable "$PREV"; then
 fi
 
 echo "rolling back to $PREV"
+# Best effort: an archive that is missing is a reason to try the images
+# anyway, not a reason to stop.
+if restore_config "$PREV"; then materialise_env || true; fi
 if bring_up "$PREV" && wait_for_health; then
   echo "rolled back to $PREV; $TAG was not deployed" >&2
 else
