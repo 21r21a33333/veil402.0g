@@ -1,24 +1,57 @@
 # Veil402 — EVM
 
-Shielded 2-in/2-out join-split pool, ported from the Solana implementation to EVM.
-The circuit, prover and note protocol are unchanged; only the chain transport is new.
+Shielded 2-in/2-out join-split pool on EVM for private, metered payments between
+AI agents and the services they call. A Groth16 (BN254) circuit, a gnark prover,
+and an encrypted-note protocol keep every payment's sender, recipient, and amount
+off chain.
 
-## Why the port is cheap
+## CROPS
+
+Veil402 is a **CROPS** app whose reason to exist is **Privacy** — private,
+metered payments between AI agents and the services they call. The other three
+properties hold.
+
+- **C — Censorship-resistant (control & failure modes).** Payments are broadcast
+  through the Veil relay, so settling one needs no link between the payer's
+  address or IP and the transaction, and the pool is a permissionless on-chain
+  contract. No party holds custody: a user who loses every service still recovers
+  their balance by rescanning the chain with their own keys, and can self-host the
+  relay, daemon, and RPC endpoint if any goes down.
+- **O — Open source (license & buildability).** Apache-2.0 (`LICENSE`, with SPDX
+  headers throughout). It builds reproducibly from source — `make deps &&
+  cargo build --workspace` for the services and `npm ci && npm run build` in
+  `web/` — against pinned contract dependencies and committed proving artifacts.
+  See **Running the stack** below and `LOCAL_SETUP.md`.
+- **P — Private (what third parties learn) — the lead property.** On chain a
+  payment is only a commitment and its nullifiers: no sender, no recipient, no
+  amount. Balances are encrypted notes that only the holder's viewing key can sum.
+  Inference is metered against a mandate key and runs in a TEE, so the gateway and
+  the model provider settle a call without learning the payer's identity.
+  *Disclosed residual:* the daemon's RPC reads still expose its IP and pool-scan
+  pattern to the RPC provider; routing those through anon-rpc is the next step.
+- **S — Secure (key & data protection).** Spend and view keys and the
+  enclave-derived signer live only in the daemon's local state and never leave the
+  device. Mandate keys are stored as `keccak256(secret)` and compared in constant
+  time, so a leaked database cannot recover or impersonate a key. The web console
+  carries no third-party trackers or analytics and talks only to the user's own
+  daemon.
+
+## Why verification is cheap
 
 The circuit is Groth16 over **BN254** — the same curve the EVM's `ecPairing` precompile
-speaks. The existing verifying key therefore produces a Solidity verifier directly, with
+speaks. The verifying key therefore produces a Solidity verifier directly, with
 no new circuit and no new trusted setup.
 
 ## Layout
 
 ```
-circuits/transaction/   Noir circuit — unchanged (2-in/2-out, depth 20)
+circuits/transaction/   Noir circuit (2-in/2-out, depth 20)
 prover/veil402-gnark/   gnark Groth16 worker + pinned transaction-v4 artifacts
   cmd/export-verifier     vk  -> Solidity verifier
   cmd/solidity-calldata   raw proof -> verifier argument layout
 crates/veil402-sdk/     chain-agnostic client: notes, witness, proving
 contracts/              Foundry: verifier, pool, escrow
-docs/reference-spec/    design notes carried over from the Solana build
+docs/reference-spec/    design notes for the circuit and note protocol
 ```
 
 ## Public inputs
@@ -134,7 +167,7 @@ genesis, which against a live network is minutes.
 |---|---|
 | Solidity verifier exported from `transaction-v4` vk | done |
 | Noir Poseidon matches circomlib (`hash_2`, `hash_3`, `hash_4`) | done |
-| SDK builds with no Solana dependency | done |
+| SDK builds chain-agnostic (notes, witness, proving) | done |
 | Real proof generated (388 bytes) | done |
 | Proof verifies on a local EVM | **done — 395,368 gas** |
 | Tampered public input is rejected | done |
