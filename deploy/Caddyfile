@@ -21,6 +21,12 @@
 		reverse_proxy daemon:8402
 	}
 
+	# The demo seller, so an agent off this box can buy from it. Profiled
+	# away most of the time, and a 502 here reaches nothing else.
+	handle_path /shop/* {
+		reverse_proxy agent-b:8500
+	}
+
 	handle {
 		root * /srv
 		try_files {path} /index.html
