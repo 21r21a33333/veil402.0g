@@ -12,8 +12,8 @@ use alloy::primitives::Address;
 use common::{CEILING, Fallible, WINDOW, fixture, pool, asking, seller};
 use futures_util::StreamExt;
 use veil402_daemon::core::{
-    envelope::{EnvelopeStore, Landed, Piece},
-    wallet::NoteStore,
+    envelope::{EnvelopeError, EnvelopeStore, Landed, Piece},
+    wallet::{NoteStore, WalletError},
 };
 
 /// The change seed has to be on disk before the lock leaves, or a crash
@@ -54,6 +54,26 @@ async fn a_refused_lock_frees_the_note_again() -> Fallible {
         fixture.store.spendable(pool()?.asset(), 0).await?.len(),
         1,
         "the note is still held"
+    );
+    Ok(())
+}
+
+/// The pool had already spent the note, so offering it again would only earn
+/// the same refusal. It is retired rather than freed, and the open goes back
+/// for another — finding none here, which is how we know it looked.
+#[tokio::test]
+async fn a_spent_note_is_retired_and_another_is_tried() -> Fallible {
+    let fixture = fixture(Landed::Failed("execution reverted: 0xb115d857".into()), 2).await?;
+
+    let refused = fixture.service.open(seller(), CEILING, WINDOW).await;
+
+    assert!(
+        matches!(refused, Err(EnvelopeError::Wallet(WalletError::Empty))),
+        "the open stopped at the spent note instead of looking for another: {refused:?}"
+    );
+    assert!(
+        fixture.store.spendable(pool()?.asset(), 0).await?.is_empty(),
+        "a note the pool has spent was offered back to the wallet"
     );
     Ok(())
 }

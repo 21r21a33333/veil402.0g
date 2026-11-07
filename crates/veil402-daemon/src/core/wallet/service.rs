@@ -373,6 +373,19 @@ impl WalletService {
         Ok(self.notes.free(commitment).await?)
     }
 
+    /// Retires a note the pool says it has already nullified.
+    ///
+    /// Our record of a note can outlive the chain's: a call that landed while
+    /// we had stopped watching spends it all the same. Releasing such a note
+    /// would only offer it to the next session, which the pool refuses again.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`WalletError::Store`] when the store cannot be written.
+    pub async fn retire(&self, nullifier: Field) -> Result<(), WalletError> {
+        Ok(self.notes.spend(&[nullifier]).await?)
+    }
+
     /// Writes notes down before the transaction creating them is sent.
     ///
     /// Written afterwards instead, a crash in between loses them outright:

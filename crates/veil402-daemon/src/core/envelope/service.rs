@@ -50,6 +50,10 @@ const PATIENCE: Duration = Duration::from_mins(2);
 /// has to answer.
 const POLL: Duration = Duration::from_millis(250);
 
+/// How many notes a single open may burn through before giving up. Stale
+/// notes come in runs, but a caller is waiting on every retry.
+const ATTEMPTS: u32 = 3;
+
 #[derive(Debug, Error)]
 pub enum EnvelopeError {
     #[error(transparent)]
@@ -192,6 +196,26 @@ impl EnvelopeService {
         if window == 0 || window > MAX_LOCK {
             return Err(EnvelopeError::Window(window));
         }
+        let mut left = ATTEMPTS;
+        loop {
+            left -= 1;
+            match self.attempt(seller, wanted, window).await {
+                // The note was spent behind our back, so it is retired rather
+                // than released and the next one is tried. Bounded: every
+                // attempt costs a proof and an enclave round trip, and a
+                // caller is waiting on all of them.
+                Err(EnvelopeError::Chain(ChainError::Spent)) if left > 0 => {}
+                outcome => return outcome,
+            }
+        }
+    }
+
+    async fn attempt(
+        &self,
+        seller: Address,
+        wanted: u64,
+        window: u64,
+    ) -> Result<Envelope, EnvelopeError> {
         let now = self.broadcast.timestamp().await?;
         let note = self.provision(wanted, now).await?;
         let envelope = Envelope {
@@ -215,19 +239,25 @@ impl EnvelopeService {
             .remember(envelope.nullifier, &change_seed)
             .await?;
 
-        self.broadcast
-            .submit(
-                envelope.nullifier,
-                self.terms
-                    .pool
-                    .lock(&session, agreement.signer, &agreement.lock),
-            )
-            .await?;
-        if let Err(refused) = self.landed(envelope.nullifier).await {
-            // A lock the chain rejected will never hold this note, so the
-            // next session can have it now rather than after the hold lapses.
-            if !matches!(refused, EnvelopeError::Abandoned) {
-                self.wallet.release(note.commitment).await?;
+        let lock = self
+            .terms
+            .pool
+            .lock(&session, agreement.signer, &agreement.lock);
+        let placed = match self.broadcast.submit(envelope.nullifier, lock).await {
+            Ok(()) => self.landed(envelope.nullifier).await,
+            Err(refused) => Err(refused.into()),
+        };
+        if let Err(refused) = placed {
+            // A lock the chain rejected will never hold this note. One the
+            // pool has already spent is retired, since offering it again only
+            // earns the same refusal; anything else goes back now rather than
+            // when the hold lapses.
+            match &refused {
+                EnvelopeError::Chain(ChainError::Spent) => {
+                    self.wallet.retire(envelope.nullifier).await?;
+                }
+                EnvelopeError::Abandoned => {}
+                _ => self.wallet.release(note.commitment).await?,
             }
             return Err(refused);
         }
@@ -414,7 +444,7 @@ impl EnvelopeService {
         let mut change = None;
         loop {
             match self.broadcast.landed(key).await? {
-                Some(Landed::Failed(reason)) => return Err(ChainError::Refused(reason).into()),
+                Some(Landed::Failed(reason)) => return Err(ChainError::refusal(reason).into()),
                 Some(Landed::Dropped) => return Err(EnvelopeError::Abandoned),
                 _ => {}
             }
@@ -490,10 +520,19 @@ impl EnvelopeService {
         let reseeded = self.wallet.reseed(&note, path, now).await?;
         let prepared = self.prover.transfer(reseeded.transaction).await?;
         tracing::debug!(root = ?prepared.proof.public.root, "reseed proved");
-        self.broadcast
-            .submit(reseeded.session, prepared.calldata)
-            .await?;
-        self.landed(reseeded.session).await?;
+        let minted = match self.broadcast.submit(reseeded.session, prepared.calldata).await {
+            Ok(()) => self.landed(reseeded.session).await,
+            Err(refused) => Err(refused.into()),
+        };
+        if let Err(refused) = minted {
+            // The reseed is what spends the wallet note, so this is where the
+            // pool first says it is gone. Retiring it here is what stops the
+            // next attempt reaching for the same one.
+            if matches!(refused, EnvelopeError::Chain(ChainError::Spent)) {
+                self.wallet.retire(note.nullifier).await?;
+            }
+            return Err(refused);
+        }
         self.placed(reseeded.session).await
     }
 
@@ -529,7 +568,7 @@ impl EnvelopeService {
             match self.broadcast.landed(key).await? {
                 Some(Landed::Confirmed { .. }) => return Ok(()),
                 Some(Landed::Failed(reason)) => {
-                    return Err(ChainError::Refused(reason).into());
+                    return Err(ChainError::refusal(reason).into());
                 }
                 Some(Landed::Dropped) => return Err(EnvelopeError::Abandoned),
                 None if since.elapsed() > PATIENCE => return Err(EnvelopeError::Abandoned),

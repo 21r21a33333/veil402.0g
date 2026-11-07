@@ -101,6 +101,12 @@ impl<P: Provider + Send + Sync> Broadcaster for RelayBroadcaster<P> {
                 let body = answered.text().await.unwrap_or_default();
                 tracing::warn!(%status, body = %body.chars().take(300).collect::<String>(),
                     "the relay would not take the call");
+                // The relay answers 502 for everything the engine would not
+                // take, transient or not. Only a spent note is certain never
+                // to clear, so it is the only one lifted out of the retry.
+                if ChainError::spent(&body) {
+                    return Err(ChainError::Spent);
+                }
                 Err(ChainError::Unavailable)
             }
         }
