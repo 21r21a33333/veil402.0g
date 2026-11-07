@@ -246,7 +246,8 @@ services:
     ports: ["80:80", "443:443", "443:443/udp"]
     environment:
       VEIL_DOMAIN: ${VEIL_DOMAIN:?set the domain}
-      # Caddy serves playground.$VEIL_DOMAIN too, so both names get a cert.
+      # The playground answers on a name of its own, so both get a cert.
+      VEIL_PLAYGROUND_DOMAIN: ${VEIL_PLAYGROUND_DOMAIN:?set the playground domain}
       ACME_EMAIL: ${ACME_EMAIL:?set an address for certificate notices}
     volumes:
       - caddy-data:/data

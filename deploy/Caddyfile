@@ -42,7 +42,7 @@
 
 # Langflow builds the flows that spend against a mandate. Its own host, so
 # its cookies and its websocket upgrade stay clear of the console's.
-playground.{$VEIL_DOMAIN} {
+{$VEIL_PLAYGROUND_DOMAIN} {
 	encode zstd gzip
 	reverse_proxy langflow:7860
 }
