@@ -27,6 +27,12 @@
 		reverse_proxy agent-b:8500
 	}
 
+	# The second daemon's own surfaces, so `?api=/b/api/v1` opens a console
+	# onto it in another tab and the two wallets can be watched together.
+	handle_path /b/* {
+		reverse_proxy daemon-b:8402
+	}
+
 	handle {
 		root * /srv
 		try_files {path} /index.html
